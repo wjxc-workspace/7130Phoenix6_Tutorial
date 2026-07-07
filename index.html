@@ -1,0 +1,169 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview & Setup · CTRE Phoenix 6 Tutorial</title>
+<meta name="description" content="Introduction to the CTRE Phoenix 6 ecosystem, the testbed hardware, and how the exercises in this course work.">
+<link rel="stylesheet" href="styles.css">
+<body data-page="1">
+<main class="content">
+<article class="page">
+
+  <span class="page__eyebrow">Page 1 · Orientation</span>
+  <h1 class="page__title">Overview &amp; Setup</h1>
+  <p>Meet the Phoenix&nbsp;6 ecosystem and the testbed on the table in front of you —
+  then learn how the exercises in this course actually work. You will <em>not</em> hand-write robot
+  code here; you will learn enough CTRE to <strong>specify</strong> and <strong>review</strong> the
+  code an AI agent writes.</p>
+
+  <section class="learn">
+    <h2>What you'll learn</h2>
+    <ul>
+      <li>What Phoenix&nbsp;6 is and which devices it drives (TalonFX, CANcoder, Pigeon2, CANrange).</li>
+      <li>The hardware sitting on your testbed and what each piece does.</li>
+      <li>Where the official docs, the device store, and the API references live.</li>
+      <li>How to install the configuration tool you'll use next.</li>
+      <li>How every exercise runs: the plan-and-review dev loop, the agent's rules.</li>
+    </ul>
+  </section>
+
+  <h2><span class="sec-n">1</span>What is Phoenix 6?</h2>
+  <p>Phoenix&nbsp;6 is CTR Electronics' software ecosystem for their CAN devices. One consistent API
+  drives every device you'll touch:</p>
+  <ul>
+    <li><strong>TalonFX</strong> — the motor controller built into the Kraken&nbsp;X44 / X60.</li>
+    <li><strong>CANcoder</strong> — an absolute rotary encoder for measuring an arm or wrist angle.</li>
+    <li><strong>Pigeon2</strong> — an IMU / gyro for measuring the robot's heading.</li>
+    <li><strong>CANrange</strong> — a time-of-flight distance sensor.</li>
+  </ul>
+  <p>Why the v6 generation matters: a cleaner, more consistent API; <strong>StatusSignals</strong> for
+  reading sensor data with control over update rates; and first-class <strong>simulation</strong>
+  support. Every device speaks the same patterns, so what you learn on the motor carries over to the
+  sensors.</p>
+
+  <figure class="fig fig--grid" id="fig-device-family">
+    <div class="fig__grid">
+      <div>
+        <div class="fig__img-wrap"><img src="images/Kraken_X60_brushless_motor_powered_by_Talon_FX_1.webp" alt="Kraken motor with a TalonFX controller"></div>
+        <div class="fig__cell-cap">TalonFX (Kraken)</div>
+      </div>
+      <div>
+        <div class="fig__img-wrap"><img src="images/ThroughBore_Encoder_Powered_by_CANcoder_1.webp" alt="CANcoder absolute encoder"></div>
+        <div class="fig__cell-cap">CANcoder</div>
+      </div>
+      <div>
+        <div class="fig__img-wrap"><img src="images/Pigeon-2.0-9-Degrees-of-Freedom-IMU_robotics_FRC_orientation_data.webp" alt="Pigeon2 IMU"></div>
+        <div class="fig__cell-cap">Pigeon2</div>
+      </div>
+      <div>
+        <div class="fig__img-wrap"><img src="images/CTRE-CANrange-Time-of-Flight-Proximity-Sensor-FRC.webp" alt="CANrange time-of-flight sensor"></div>
+        <div class="fig__cell-cap">CANrange</div>
+      </div>
+    </div>
+    <figcaption>The CTRE device family — TalonFX (in a Kraken), CANcoder, Pigeon2, and CANrange.</figcaption>
+  </figure>
+
+  <div class="units">
+    <span class="u-ic">📐</span>
+    <div>Units anchor — remember this from day one: <strong>Phoenix&nbsp;6 speaks in rotations and
+    rotations&nbsp;per&nbsp;second</strong>, not degrees and not RPM. When you want degrees or meters,
+    <em>you</em> convert.</div>
+  </div>
+
+  <h2><span class="sec-n">2</span>Hardware you have</h2>
+  <p>Your testbed is a full miniature robot electronics stack. You'll connect to it, read from it, and
+  drive it for real by the end of the course.</p>
+  <ul>
+    <li><strong>roboRIO</strong> — the robot's main computer; runs the robot program.</li>
+    <li><strong>PDH</strong> (Power Distribution Hub) — distributes battery power to every device.</li>
+    <li><strong>Kraken X44 (TalonFX)</strong> — the brushless motor + controller you'll spin.</li>
+    <li><strong>CANcoder</strong> — reads an absolute angle.</li>
+    <li><strong>Pigeon2</strong> — reads heading (yaw).</li>
+    <li><strong>CANrange</strong> — reads distance.</li>
+  </ul>
+
+  <figure class="fig" id="fig-wiring-layout">
+    <div class="fig__img-wrap"><img src="images/frc-control-system-wiring-layout.svg" alt="FRC control system wiring layout"></div>
+    <figcaption>A typical FRC control-system wiring layout — roboRIO, PDH, and CAN devices (Kraken X44/TalonFX, CANcoder, Pigeon2, CANrange) on the same bus, same as your testbed.</figcaption>
+  </figure>
+
+  <h2><span class="sec-n">3</span>Where to find docs &amp; the store</h2>
+  <p>Bookmark these — you'll come back to them constantly, especially when you need to confirm an exact
+  API name or a hardware spec before feeding a value to the agent.</p>
+  <ul>
+    <li><strong>Phoenix 6 documentation</strong> — <a href="https://v6.docs.ctr-electronics.com" target="_blank" rel="noopener">v6.docs.ctr-electronics.com</a></li>
+    <li><strong>Device store</strong> — <a href="https://store.ctr-electronics.com" target="_blank" rel="noopener">store.ctr-electronics.com</a></li>
+    <li><strong>API references</strong> — <a href="https://api.ctr-electronics.com/phoenix6/release/java/" target="_blank" rel="noopener">Java Javadoc</a> and the <a href="https://api.ctr-electronics.com/phoenix6/release/python/" target="_blank" rel="noopener">Python API</a>.</li>
+    <li><strong>Installation guide</strong> — <a href="https://v6.docs.ctr-electronics.com/en/stable/docs/installation/installation.html" target="_blank" rel="noopener">Phoenix 6 installation docs</a>, if you ever need to reinstall or set up a new laptop.</li>
+  </ul>
+
+  <h2><span class="sec-n">4</span>Installing the configuration tool</h2>
+  <p>The tool you'll use to see and configure your devices is <strong>Tuner X</strong>. Install it from
+  the Microsoft Store (search "Phoenix Tuner X"), or sideload it following the docs if the store isn't
+  available on your machine. The next page walks through connecting with it.</p>
+
+  <figure class="fig" id="fig-tuner-store-listing">
+    <div class="fig__img-wrap"><img src="images/Phoenix_Tuner_X_in_Microsoft_Store.png" alt="Phoenix Tuner X listing in the Microsoft Store"></div>
+    <figcaption>The Phoenix Tuner X listing in the Microsoft Store.</figcaption>
+  </figure>
+
+  <h2><span class="sec-n">5</span>How exercises work in this course</h2>
+  <p>This is the most important part of the page. In these exercises you <strong>do not hand-write
+  robot code.</strong> Your team's AI coding agent writes it. You already learned the <strong>AI dev
+  loop</strong> — here it is again, because every exercise runs on top of it:</p>
+
+  <div class="loopdiagram" role="img" aria-label="The AI dev loop: plan the mechanism in six steps, and work with the agent in five steps.">
+    <div class="loopdiagram__row">
+      <div class="loopdiagram__head">Plan the mechanism</div>
+      <div class="loopdiagram__steps">
+        <span class="chip"><span class="n">1</span>control flow</span><span class="arrow">→</span>
+        <span class="chip"><span class="n">2</span>target &amp; method</span><span class="arrow">→</span>
+        <span class="chip"><span class="n">3</span>limits</span><span class="arrow">→</span>
+        <span class="chip"><span class="n">4</span>write</span><span class="arrow">→</span>
+        <span class="chip"><span class="n">5</span>(sim)</span><span class="arrow">→</span>
+        <span class="chip"><span class="n">6</span>run on robot</span>
+      </div>
+    </div>
+    <div class="loopdiagram__row">
+      <div class="loopdiagram__head">Working with the agent</div>
+      <div class="loopdiagram__steps">
+        <span class="chip chip--go">goal</span><span class="arrow">→</span>
+        <span class="chip">plan</span><span class="arrow">→</span>
+        <span class="chip chip--review">REVIEW</span><span class="arrow">→</span>
+        <span class="chip">implement</span><span class="arrow">→</span>
+        <span class="chip chip--verify">VERIFY</span>
+      </div>
+    </div>
+  </div>
+
+  <p>Three facts about your agent shape every exercise. Read them now; you'll feel them on every page.</p>
+
+  <div class="facts">
+    <div class="fact">
+      <h4><span class="badge">Clarify-first</span> The agent will not invent values.</h4>
+      <p>It won't guess CAN IDs, setpoints, limits, or gains — it <em>asks</em>. So <strong>you</strong>
+      must know them. That's exactly what each page teaches you to look up and decide.</p>
+    </div>
+    <div class="fact">
+      <h4><span class="badge">Build yes · deploy never</span> You own the robot.</h4>
+      <p>The agent may run <code>./gradlew build</code> to catch errors and must ask before simulating,
+      but it <strong>never deploys</strong>. <strong>You</strong> deploy to the testbed and verify —
+      that's step&nbsp;6 of the loop.</p>
+    </div>
+    <div class="fact">
+      <h4><span class="badge">Your job vs the agent's</span> You own the CTRE decisions.</h4>
+      <p>You never learn subsystems, commands, or robot-wiring scaffolding here — the agent handles that.
+      You focus on <em>which control request, which config, which limits, which signal, what values.</em>
+      Reviewing those is the skill.</p>
+    </div>
+  </div>
+
+  <div class="nocover">
+    <h3>What this site does <em>not</em> cover</h3>
+    <p>Robot-code architecture (subsystems, commands, the main robot container), autonomous path
+    planning, full project structure, and advanced sensor-fusion configs. The agent handles that
+    scaffolding — <strong>you own the CTRE decisions.</strong> This course is Phoenix&nbsp;6 for the
+    2026 season, and only that.</p>
+  </div>
+
+</article>
+</main>
+<script src="app.js"></script>

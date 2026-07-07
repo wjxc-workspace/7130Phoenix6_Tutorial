@@ -1,0 +1,234 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading Sensor Data (StatusSignals) · CTRE Phoenix 6 Tutorial</title>
+<meta name="description" content="Read TalonFX, CANcoder, Pigeon2, and CANrange with StatusSignals: refresh then read, and convert units correctly.">
+<link rel="stylesheet" href="styles.css">
+<body data-page="5">
+<main class="content">
+<article class="page">
+
+  <span class="page__eyebrow">Page 5 · Reading data</span>
+  <h1 class="page__title">Reading Sensor Data (StatusSignals)</h1>
+  <p>Phoenix&nbsp;6 hands you <strong>StatusSignal</strong> objects, not raw numbers.
+  The rhythm is always the same: <strong>refresh, then read.</strong> You'll read a motor's position and
+  speed, an encoder's angle, a gyro's heading, and a distance — and convert the units yourself. Reference:
+  <a href="https://v6.docs.ctr-electronics.com/en/stable/docs/api-reference/api-usage/status-signals.html" target="_blank" rel="noopener">StatusSignals guide</a>.</p>
+
+  <section class="learn">
+    <h2>What you'll learn</h2>
+    <ul>
+      <li>What a StatusSignal is and the refresh-then-read pattern.</li>
+      <li>Reading position and velocity from a TalonFX, and batching refreshes.</li>
+      <li>Reading a CANcoder angle, a Pigeon2 heading, and a CANrange distance.</li>
+      <li>The correct 2026 accessors — and the one that quietly gives you the wrong type.</li>
+      <li>Why you must convert rotations to degrees or meters yourself.</li>
+    </ul>
+  </section>
+
+  <details class="imports">
+    <summary>Imports reference <span class="imports__hint">— shown for the current language; expand once</span></summary>
+    <figure class="code">
+      <div class="code__bar">
+        <span class="code__lang"><span class="code__dot"></span><span class="code__lang-name">Java</span></span>
+        <span class="spacer"></span>
+        <button class="code__copy" type="button">Copy</button>
+      </div>
+      <pre class="code__pre" data-lang="java"><code>import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.hardware.CANcoder;
+import com.ctre.phoenix6.hardware.Pigeon2;
+import com.ctre.phoenix6.hardware.CANrange;
+import com.ctre.phoenix6.BaseStatusSignal;</code></pre>
+      <pre class="code__pre" data-lang="python"><code>from phoenix6 import hardware
+from phoenix6 import BaseStatusSignal</code></pre>
+    </figure>
+  </details>
+
+  <h2><span class="sec-n">1</span>What is a StatusSignal?</h2>
+  <p>When you ask a device for a value, Phoenix&nbsp;6 gives you a <strong>StatusSignal</strong> object
+  that wraps that value. The value arrives over the CAN bus at a configurable rate. To use it you
+  <strong>refresh</strong> the signal (grab the latest data), <strong>then read</strong> it. Reading
+  without refreshing gives you a stale value.</p>
+
+  <div class="fig" id="diagram-statussignal-flow">
+    <div class="fig__img-wrap"><img src="images/status-siginal-structure.png" alt=""></div>
+    <figcaption>CAN bus → StatusSignal → value: data streams from the device into the signal object; you refresh
+    to update it, then read the number out.</figcaption>
+  </div>
+
+  <div class="note">
+    <span class="note__tag">2026 note · Java reader</span>
+    <code>getValue()</code> now returns a units <strong>Measure</strong>, not a plain number. Use
+    <strong><code>getValueAsDouble()</code></strong> for a bare number (or
+    <code>getValue().in(Rotations)</code>). Python's <code>.value</code> is already a number in the
+    signal's canonical units.
+  </div>
+
+  <h2><span class="sec-n">2</span>Reading a TalonFX</h2>
+  <p>Position is in <strong>rotations</strong>, velocity in <strong>rotations/second</strong>. When you
+  read several signals, refresh them together in one batched call.</p>
+
+  <figure class="code">
+    <div class="code__bar">
+      <span class="code__lang"><span class="code__dot"></span><span class="code__lang-name">Java</span></span>
+      <span class="spacer"></span>
+      <button class="code__copy" type="button">Copy</button>
+    </div>
+    <pre class="code__pre" data-lang="java"><code>var position = motor.getPosition();   // StatusSignal&lt;Angle&gt; — 'var' hides the generic
+var velocity = motor.getVelocity();
+// in periodic — refresh, then read:
+BaseStatusSignal.refreshAll(position, velocity);
+double pos = position.getValueAsDouble();   // rotations
+double vel = velocity.getValueAsDouble();   // rotations/sec</code></pre>
+    <pre class="code__pre" data-lang="python"><code>position_signal = self.motor.get_position()
+velocity_signal = self.motor.get_velocity()
+# in periodic — refresh, then read:
+BaseStatusSignal.refresh_all(position_signal, velocity_signal)
+pos = position_signal.value                 # rotations
+vel = velocity_signal.value                 # rotations/sec</code></pre>
+  </figure>
+
+  <div class="note note--tip">
+    <span class="note__tag">Why <code>var</code></span>
+    <code>getPosition()</code> actually returns a <code>StatusSignal&lt;Angle&gt;</code>. Using
+    <code>var</code> in Java lets you skip writing that generic type — the compiler figures it out — so
+    the scary-looking angle brackets never appear in your code.
+  </div>
+
+  <h2><span class="sec-n">3</span>Reading a CANcoder</h2>
+  <p>A CANcoder measures an absolute angle. Its position is in rotations, so multiply by 360 to get
+  degrees.</p>
+
+  <figure class="code">
+    <div class="code__bar">
+      <span class="code__lang"><span class="code__dot"></span><span class="code__lang-name">Java</span></span>
+      <span class="spacer"></span>
+      <button class="code__copy" type="button">Copy</button>
+    </div>
+    <pre class="code__pre" data-lang="java"><code>CANcoder encoder = new CANcoder(1);
+var absPos = encoder.getAbsolutePosition();
+absPos.refresh();
+double angleDeg = absPos.getValueAsDouble() * 360.0;   // rotations → degrees</code></pre>
+    <pre class="code__pre" data-lang="python"><code>encoder = hardware.CANcoder(1)
+abs_pos = encoder.get_absolute_position()
+abs_pos.refresh()
+angle_deg = abs_pos.value * 360.0            # rotations → degrees</code></pre>
+  </figure>
+
+  <div class="note note--warn">
+    <span class="note__tag">Verify</span>
+    The absolute-position <em>range</em> depends on the device's <code>AbsoluteSensorDiscontinuityPoint</code>
+    config. Don't assume it's −0.5…0.5 (or 0…1) — check the device config before you rely on a range.
+  </div>
+
+  <h2><span class="sec-n">4</span>Reading a Pigeon2</h2>
+  <p>Use <strong>yaw</strong> for heading. It's continuous — it keeps accumulating past 360°, so turning
+  around twice reads ~720°, not back to 0.</p>
+  <div class="note">
+    <span class="note__tag">2026 note</span>
+    Phoenix&nbsp;6 has <strong>no <code>getAngle()</code></strong> on the Pigeon2 — use
+    <code>getYaw()</code>.
+  </div>
+
+  <figure class="code">
+    <div class="code__bar">
+      <span class="code__lang"><span class="code__dot"></span><span class="code__lang-name">Java</span></span>
+      <span class="spacer"></span>
+      <button class="code__copy" type="button">Copy</button>
+    </div>
+    <pre class="code__pre" data-lang="java"><code>Pigeon2 gyro = new Pigeon2(2);
+var yaw = gyro.getYaw();       // continuous, accumulates past 360°
+yaw.refresh();
+double heading = yaw.getValueAsDouble();     // degrees</code></pre>
+    <pre class="code__pre" data-lang="python"><code>gyro = hardware.Pigeon2(2)
+yaw = gyro.get_yaw()           # continuous, accumulates past 360°
+yaw.refresh()
+heading = yaw.value                          # degrees</code></pre>
+  </figure>
+
+  <h2><span class="sec-n">5</span>Reading a CANrange</h2>
+  <p>The CANrange reports distance in <strong>meters</strong>.</p>
+
+  <figure class="code">
+    <div class="code__bar">
+      <span class="code__lang"><span class="code__dot"></span><span class="code__lang-name">Java</span></span>
+      <span class="spacer"></span>
+      <button class="code__copy" type="button">Copy</button>
+    </div>
+    <pre class="code__pre" data-lang="java"><code>CANrange canrange = new CANrange(3);
+var distance = canrange.getDistance();
+distance.refresh();
+double dist = distance.getValueAsDouble();   // meters</code></pre>
+    <pre class="code__pre" data-lang="python"><code>canrange = hardware.CANrange(3)
+distance = canrange.get_distance()
+distance.refresh()
+dist = distance.value                        # meters</code></pre>
+  </figure>
+
+  <h2><span class="sec-n">6</span>Refresh rate (brief)</h2>
+  <p>The default update rates are fine to start. If you ever need a signal faster or slower, there's
+  <code>setUpdateFrequency(hz)</code> in Java (<code>set_update_frequency(hz)</code> in Python) — but
+  don't over-tune this early. Leave the defaults until you have a reason not to.</p>
+
+  <div class="agent">
+    <div class="agent__title"><span class="tri">▷</span> Drive the Agent</div>
+    <p class="agent__goal"><strong>Goal:</strong> show the arm's live <strong>angle in degrees</strong>
+    and its <strong>speed</strong> on the dashboard, updating in real time.</p>
+
+    <div class="row">
+      <div class="k">Decide first (steps 1–3)</div>
+      <ul>
+        <li><strong>Control flow:</strong> read every loop.</li>
+        <li><strong>Target &amp; method:</strong> StatusSignals + unit conversion.</li>
+        <li><strong>Limits:</strong> not applicable here.</li>
+      </ul>
+    </div>
+
+    <div class="row">
+      <div class="k">Values the agent will demand — look them up, don't guess, don't let it guess</div>
+      <ul>
+        <li>The device / <strong>CAN ID</strong>.</li>
+        <li>The <strong>gear ratio</strong> (or confirm 1:1). Reported rotations are at the
+        <em>mechanism</em>, scaled by <code>SensorToMechanismRatio</code> — so a "position" of 0.055 is
+        0.055 rotations, not degrees. You must state the ratio.</li>
+        <li>The <strong>dashboard keys</strong> to publish under.</li>
+      </ul>
+    </div>
+
+    <div class="row">
+      <div class="k">Run the loop</div>
+      <ol class="loop">
+        <li>Give the agent the <strong>goal</strong> in plain words.</li>
+        <li>Make it produce a <strong>plan</strong>; review and approve it.</li>
+        <li>Let it <strong>implement</strong>.</li>
+        <li><strong>Review the diff</strong> against the checklist below.</li>
+        <li>Have it run <code>./gradlew build</code>.</li>
+        <li><strong>You</strong> deploy to the testbed and verify.</li>
+      </ol>
+    </div>
+
+    <div class="restrict">
+      <span class="k" style="font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.04em">Restriction (explicit)</span><br>
+      The agent must <strong>refresh before reading</strong> and use the correct accessor
+      (<code>getValueAsDouble()</code> / <code>.value</code>) — verify it isn't reading a stale value or
+      misusing <code>getValue()</code> as a plain number. You must state the gear ratio; don't let it assume.
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <div class="k">Review checklist — what "good" looks like</div>
+      <ul>
+        <li><code>refresh</code> (or <code>refreshAll</code>) before every read.</li>
+        <li>Correct accessor for the language.</li>
+        <li>Correct unit conversion (rotations → degrees).</li>
+        <li>Batched refresh when reading multiple signals.</li>
+      </ul>
+    </div>
+
+    <div class="verify">
+      <span class="k" style="font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.04em">Verify</span> —
+      rotate the arm by hand → the dashboard angle tracks it; spin it → the velocity shows.
+    </div>
+  </div>
+
+</article>
+</main>
+<script src="app.js"></script>

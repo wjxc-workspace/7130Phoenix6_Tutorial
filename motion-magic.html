@@ -1,0 +1,229 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MotionMagic (Closed Loop) · CTRE Phoenix 6 Tutorial</title>
+<meta name="description" content="Closed-loop motion with MotionMagic: required gains and profile config, MotionMagicVoltage, velocity control, and dynamic profiles.">
+<link rel="stylesheet" href="styles.css">
+<body data-page="6">
+<main class="content">
+<article class="page">
+
+  <span class="page__eyebrow">Page 6 · Closed loop</span>
+  <h1 class="page__title">MotionMagic (Closed Loop)</h1>
+  <p>Now you give the motor a <strong>target</strong> and it drives there smoothly on
+  its own. MotionMagic plans a motion profile — a controlled ramp up to a cruise speed and back down —
+  and runs it onboard the TalonFX for low latency. Reference:
+  <a href="https://v6.docs.ctr-electronics.com/en/stable/docs/api-reference/device-specific/talonfx/motion-magic.html" target="_blank" rel="noopener">MotionMagic guide</a>.</p>
+
+  <section class="learn">
+    <h2>What you'll learn</h2>
+    <ul>
+      <li>What MotionMagic does and why it runs onboard the motor controller.</li>
+      <li>The gains and profile config you must set <em>before</em> any MotionMagic request.</li>
+      <li><strong>MotionMagicVoltage</strong> for position and <strong>MotionMagicVelocityVoltage</strong> for speed.</li>
+      <li><strong>DynamicMotionMagicVoltage</strong> — changing the profile per request.</li>
+      <li>Where tuning starts (self-study), and how to review a closed-loop change.</li>
+    </ul>
+  </section>
+
+  <details class="imports">
+    <summary>Imports reference <span class="imports__hint">— shown for the current language; expand once</span></summary>
+    <figure class="code">
+      <div class="code__bar">
+        <span class="code__lang"><span class="code__dot"></span><span class="code__lang-name">Java</span></span>
+        <span class="spacer"></span>
+        <button class="code__copy" type="button">Copy</button>
+      </div>
+      <pre class="code__pre" data-lang="java"><code>import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.controls.*;
+import com.ctre.phoenix6.configs.*;</code></pre>
+      <pre class="code__pre" data-lang="python"><code>from phoenix6 import hardware, controls, configs</code></pre>
+    </figure>
+  </details>
+
+  <h2><span class="sec-n">1</span>What is MotionMagic?</h2>
+  <p>You give a <strong>target</strong> (a position or a speed); the TalonFX plans a <strong>smooth
+  profile</strong> — bounded by a cruise velocity plus acceleration and jerk limits — and executes it
+  <strong>onboard</strong>. Because the control loop runs on the motor controller itself, it reacts
+  faster than a loop running back on the roboRIO.</p>
+
+  <div class="fig" id="diagram-motion-profile">
+    <div class="fig__img-wrap"><img src="images/s-curve.png" alt=""></div>
+    <figcaption>A hard "step" command vs. a MotionMagic smooth S-curve reaching the same target — controlled,
+    non-jerky motion.</figcaption>
+    <p></p>
+  </div>
+
+  <h2><span class="sec-n">2</span>Required configs (before any MotionMagic request)</h2>
+  <p>MotionMagic needs closed-loop gains (Slot0) and a motion profile configured first. The gains here
+  are starting points — you'll tune them later.</p>
+
+  <figure class="code">
+    <div class="code__bar">
+      <span class="code__lang"><span class="code__dot"></span><span class="code__lang-name">Java</span></span>
+      <span class="spacer"></span>
+      <button class="code__copy" type="button">Copy</button>
+    </div>
+    <pre class="code__pre" data-lang="java"><code>TalonFXConfiguration config = new TalonFXConfiguration()
+	.withSlot0(new Slot0Gains()
+		.withKP(1.0)
+		.withKI(0.0)
+		.withKD(0.0)
+		.withKV(0.12)    // volts per rotation/sec
+		.withKS(0.25))   // volts to overcome static friction
+	.withMotionMagic(new MotionMagic()
+		.withMotionMagicCruiseVelocity(80)    // rot/sec
+		.withMotionMagicAcceleration(160)     // rot/sec^2
+		.withMotionMagicJerk(1600));          // rot/sec^3
+motor.getConfigurator().apply(config);</code></pre>
+    <pre class="code__pre" data-lang="python"><code>config.slot0.k_p = 1.0   # start here, tune later
+config.slot0.k_i = 0.0
+config.slot0.k_d = 0.0
+config.slot0.k_v = 0.12  # volts per rotation/sec
+config.slot0.k_s = 0.25  # volts to overcome static friction
+config.motion_magic.motion_magic_cruise_velocity = 80   # rot/sec
+config.motion_magic.motion_magic_acceleration = 160     # rot/sec^2
+config.motion_magic.motion_magic_jerk = 1600            # rot/sec^3
+self.motor.configurator.apply(config)</code></pre>
+  </figure>
+
+  <h2><span class="sec-n">3</span>MotionMagicVoltage (position control)</h2>
+  <p>Set a target <strong>position</strong> in rotations; the motor profiles its way there.</p>
+
+  <figure class="code">
+    <div class="code__bar">
+      <span class="code__lang"><span class="code__dot"></span><span class="code__lang-name">Java</span></span>
+      <span class="spacer"></span>
+      <button class="code__copy" type="button">Copy</button>
+    </div>
+    <pre class="code__pre" data-lang="java"><code>MotionMagicVoltage mmRequest = new MotionMagicVoltage(0);
+mmRequest.Position = 10.0;   // go to 10 rotations
+motor.setControl(mmRequest);</code></pre>
+    <pre class="code__pre" data-lang="python"><code>mm_request = controls.MotionMagicVoltage(0)
+mm_request.position = 10.0   # go to 10 rotations
+self.motor.set_control(mm_request)</code></pre>
+  </figure>
+
+  <h2><span class="sec-n">4</span>MotionMagicVelocityVoltage (velocity control)</h2>
+  <p>Same idea, but the target is a <strong>speed</strong>. The motor ramps to it along the profile
+  instead of jumping.</p>
+
+  <figure class="code">
+    <div class="code__bar">
+      <span class="code__lang"><span class="code__dot"></span><span class="code__lang-name">Java</span></span>
+      <span class="spacer"></span>
+      <button class="code__copy" type="button">Copy</button>
+    </div>
+    <pre class="code__pre" data-lang="java"><code>MotionMagicVelocityVoltage mmVel = new MotionMagicVelocityVoltage(0);
+mmVel.Velocity = 20.0;       // 20 rotations/sec, profiled
+motor.setControl(mmVel);</code></pre>
+    <pre class="code__pre" data-lang="python"><code>mm_vel = controls.MotionMagicVelocityVoltage(0)
+mm_vel.velocity = 20.0       # 20 rotations/sec, profiled
+self.motor.set_control(mm_vel)</code></pre>
+  </figure>
+
+  <h2><span class="sec-n">5</span>DynamicMotionMagicVoltage (brief)</h2>
+  <p>Like MotionMagicVoltage, but you change the cruise velocity, acceleration, and jerk
+  <strong>per request</strong> — slow and careful near an obstacle, fast in the open.</p>
+
+  <div class="note note--warn">
+    <span class="note__tag">Field names</span>
+    The fields are <code>Position</code> / <code>Velocity</code> / <code>Acceleration</code> /
+    <code>Jerk</code> — <strong>not</strong> <code>MaxVelocity</code> / <code>MaxAcceleration</code>.
+    Here <code>Velocity</code> means the cruise velocity for this move.
+  </div>
+
+  <figure class="code">
+    <div class="code__bar">
+      <span class="code__lang"><span class="code__dot"></span><span class="code__lang-name">Java</span></span>
+      <span class="spacer"></span>
+      <button class="code__copy" type="button">Copy</button>
+    </div>
+    <pre class="code__pre" data-lang="java"><code>// Constructor: (Position, Velocity, Acceleration, Jerk)
+DynamicMotionMagicVoltage dyn = new DynamicMotionMagicVoltage(0, 40, 80, 800);
+dyn.Position = 10.0;   // target rotations
+dyn.Velocity = 40;     // cruise vel for THIS move
+motor.setControl(dyn);</code></pre>
+    <pre class="code__pre" data-lang="python"><code># Constructor: (position, velocity, acceleration, jerk)
+dyn = controls.DynamicMotionMagicVoltage(0, 40, 80, 800)
+dyn.position = 10.0    # target rotations
+dyn.velocity = 40      # cruise vel for THIS move
+self.motor.set_control(dyn)</code></pre>
+  </figure>
+
+  <div class="fig" id="diagram-static-vs-dynamic">
+    <div class="fig__img-wrap"><img src="images/motion-magic-compare.png" alt=""></div>
+    <figcaption>Static vs. dynamic MotionMagic fields side by side — profile limits fixed in config vs. supplied per request.</figcaption>
+  </div>
+
+  <h2><span class="sec-n">6</span>Tuning — self-study</h2>
+  <div class="note note--tip">
+    <span class="note__tag">Not required in-session</span>
+    A pointer, not a tutorial. Tune roughly in this order: <strong>kS → kV → kP</strong>. Watch the
+    <strong>position error</strong> in the Tuner X signal plotter as you go. For the full method, see the
+    manual PID-tuning guide in the <a href="https://v6.docs.ctr-electronics.com" target="_blank" rel="noopener">Phoenix&nbsp;6 documentation</a>.
+    Don't over-invest here yet.
+  </div>
+
+  <div class="agent">
+    <div class="agent__title"><span class="tri">▷</span> Drive the Agent</div>
+    <p class="agent__goal"><strong>Goal:</strong> on three buttons, smoothly send the arm to 0, 5, or 10
+    rotations with controlled, non-jerky motion.</p>
+
+    <div class="row">
+      <div class="k">Decide first (steps 1–3)</div>
+      <ul>
+        <li><strong>Control flow:</strong> button → target.</li>
+        <li><strong>Target &amp; method:</strong> MotionMagicVoltage, position, profiled.</li>
+        <li><strong>Limits:</strong> cruise / accel / jerk; the Page 4 soft limits still apply.</li>
+      </ul>
+    </div>
+
+    <div class="row">
+      <div class="k">Values the agent will demand — look them up, don't guess, don't let it guess</div>
+      <ul>
+        <li>The <strong>CAN ID</strong>.</li>
+        <li>The <strong>Slot0 gains</strong> — you supply starting values; never let it invent gains.</li>
+        <li>The <strong>cruise velocity / acceleration / jerk</strong>.</li>
+        <li>The <strong>three target positions</strong> (0, 5, 10 rotations).</li>
+      </ul>
+    </div>
+
+    <div class="row">
+      <div class="k">Run the loop</div>
+      <ol class="loop">
+        <li>Give the agent the <strong>goal</strong> in plain words.</li>
+        <li>Make it produce a <strong>plan</strong>; review and approve it.</li>
+        <li>Let it <strong>implement</strong>.</li>
+        <li><strong>Review the diff</strong> against the checklist below.</li>
+        <li>Have it run <code>./gradlew build</code>.</li>
+        <li><strong>You</strong> deploy to the testbed and verify.</li>
+      </ol>
+    </div>
+
+    <div class="restrict">
+      <span class="k" style="font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.04em">Restriction (explicit)</span><br>
+      You must provide the gains and MotionMagic config yourself, and config must be applied
+      <strong>before</strong> the first request. Confirm the agent used <strong>MotionMagicVoltage
+      (position)</strong> — not DutyCycleOut — and didn't re-apply config every loop.
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <div class="k">Review checklist — what "good" looks like</div>
+      <ul>
+        <li>Correct request class (MotionMagicVoltage, position).</li>
+        <li>Gains + MotionMagic config set at init.</li>
+        <li>Targets correct (0, 5, 10 rotations).</li>
+        <li>Soft limits from Page 4 still enforced.</li>
+      </ul>
+    </div>
+
+    <div class="verify">
+      <span class="k" style="font-weight:700;text-transform:uppercase;font-size:12px;letter-spacing:.04em">Verify</span> —
+      watch the trajectory in the Tuner X signal plot; change cruise/accel and watch the profile shape
+      change (that's your bridge into the tuning self-study above).
+    </div>
+  </div>
+
+</article>
+</main>
+<script src="app.js"></script>
